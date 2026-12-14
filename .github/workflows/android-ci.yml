@@ -10,11 +10,14 @@ on:
     branches: ["**"]
     paths:
       - "app/**"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      unsigned_artifact_id: ${{ steps.upload_unsigned.outputs['artifact-id'] }}
 
     steps:
       - name: Checkout
@@ -48,6 +51,27 @@ jobs:
 
       - name: Run unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
+
+      # Owner's same-repository PRs: an unsigned release candidate goes to an isolated signing
+      # job. Signing secrets never reach the runner that builds PR code. This repository is
+      # itself a fork, so "head.repo.fork" cannot tell an own branch apart: compare full names.
+      - name: Build unsigned PR release candidate
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'igorcv88'
+        id: pr_build
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon assembleRelease
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+
+      - name: Transfer unsigned APK to signing job (deleted right after)
+        if: steps.pr_build.outcome == 'success'
+        id: upload_unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
 
       - name: 准备签名密钥库
         if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false }}
@@ -105,6 +129,90 @@ jobs:
           [ -f "$FILE" ] || exit 0
           pip install telethon aiohttp
           python3 .github/bot.py "$FILE"
+
+  sign-pr-apk:
+    name: Sign temporary PR APK
+    needs: build
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'igorcv88'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Download the unsigned APK only (no checkout or code execution)
+        uses: actions/download-artifact@v8
+        with:
+          name: app-release-unsigned.apk
+          path: ${{ runner.temp }}/unsigned
+
+      - name: Android signing tools
+        run: |
+          set -euo pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0'
+
+      - name: Sign with the shared release identity
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          OUT: InxLocker-PR${{ github.event.pull_request.number }}-signed.apk
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required signing secret missing: $name" >&2
+              exit 1
+            fi
+          done
+          KEY_FILE="$RUNNER_TEMP/pr-signing.keystore"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          "$TOOLS/zipalign" -P 16 -f 4 "$RUNNER_TEMP/unsigned/app-release-unsigned.apk" "$RUNNER_TEMP/pr-aligned.apk"
+          "$TOOLS/apksigner" sign \
+            --ks "$KEY_FILE" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:STORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD \
+            --out "$OUT" \
+            "$RUNNER_TEMP/pr-aligned.apk"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$OUT"
+          "$TOOLS/aapt2" dump badging "$OUT" | head -n 1
+
+      - name: Publish just the APK, without ZIP, for one day
+        id: upload_signed
+        uses: actions/upload-artifact@v7
+        with:
+          path: InxLocker-PR${{ github.event.pull_request.number }}-signed.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Remove intermediate and superseded PR artifacts
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UNSIGNED_ID: ${{ needs.build.outputs.unsigned_artifact_id }}
+          SIGNED_ID: ${{ steps.upload_signed.outputs['artifact-id'] }}
+          SIGNED_NAME: InxLocker-PR${{ github.event.pull_request.number }}-signed.apk
+        run: |
+          set -euo pipefail
+          if [[ -n "$UNSIGNED_ID" ]]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$UNSIGNED_ID" >/dev/null || echo '::warning::Unsigned APK expires within one day'
+          fi
+          if [[ -n "$SIGNED_ID" ]]; then
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+              | jq -r --arg name "$SIGNED_NAME" '.artifacts[]? | select(.name == $name) | .id' \
+              | while read -r artifact_id; do
+                  if [[ "$artifact_id" != "$SIGNED_ID" ]]; then
+                    gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id" >/dev/null || echo '::warning::An older PR APK expires within one day'
+                  fi
+                done
+          fi
 
   release:
     needs: build
