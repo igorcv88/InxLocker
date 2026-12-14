@@ -37,6 +37,11 @@ object IntentAnalyzer {
                 interceptSessionInstall = PrefsProvider.getBoolean(PrefsProvider.KEY_INTERCEPT_SESSION_INSTALL, false),
                 selectedAvailable = if (intent.action in RouteDecision.uninstallActions) null
                 else InstallerPackages.isAvailableInstaller(selected),
+                sessionTarget = if (intent.action == RouteDecision.ACTION_CONFIRM_INSTALL ||
+                    intent.action == RouteDecision.ACTION_CONFIRM_PERMISSIONS
+                ) InstallerPackages.sessionTarget(selected, intent.action) else null,
+                allowIncompatibleSessionTarget =
+                    PrefsProvider.getBoolean(PrefsProvider.KEY_ALLOW_INCOMPATIBLE_SESSION_TARGET, false),
             )
         )
         // One line per intent, metadata only: no file name, path, query or extras.

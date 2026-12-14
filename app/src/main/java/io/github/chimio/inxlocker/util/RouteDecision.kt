@@ -42,7 +42,22 @@ object RouteDecision {
          * (PackageManager unavailable) and keeps the previous behaviour.
          */
         val selectedAvailable: Boolean? = null,
+        /**
+         * How the selected installer receives a session confirmation (CONFIRM_* actions only); null
+         * when unknown (PackageManager unavailable): the previous behaviour.
+         */
+        val sessionTarget: SessionTarget? = null,
+        /** The user's explicit choice to send session confirmations even to an incompatible target. */
+        val allowIncompatibleSessionTarget: Boolean = false,
     )
+
+    /**
+     * A session confirmation is started with startActivityForResult by the app that owns the session
+     * (Files by Google, stores). If the receiving activity starts a new task (singleInstance,
+     * singleTask, singleInstancePerTask, document modes), the platform cancels that result at launch;
+     * the caller sees RESULT_CANCELED and abandons its session before anyone can confirm it.
+     */
+    enum class SessionTarget { RESULT_PRESERVING, NEW_TASK, NO_HANDLER }
 
     data class Decision(val redirect: Boolean, val reason: String, val format: InstallableFormat.Format?)
 
@@ -73,9 +88,15 @@ object RouteDecision {
             ACTION_DELETE, ACTION_UNINSTALL_PACKAGE ->
                 if (i.interceptUninstall) Decision(true, "uninstall", format)
                 else Decision(false, "uninstall-interception-off", format)
-            ACTION_CONFIRM_INSTALL, ACTION_CONFIRM_PERMISSIONS ->
-                if (i.interceptSessionInstall) Decision(true, "session", format)
-                else Decision(false, "session-interception-off", format)
+            ACTION_CONFIRM_INSTALL, ACTION_CONFIRM_PERMISSIONS -> when {
+                !i.interceptSessionInstall -> Decision(false, "session-interception-off", format)
+                i.sessionTarget == SessionTarget.NO_HANDLER ->
+                    Decision(false, "selected-installer-no-session-handler", format)
+                i.sessionTarget == SessionTarget.NEW_TASK && !i.allowIncompatibleSessionTarget ->
+                    Decision(false, "selected-installer-session-new-task", format)
+                i.sessionTarget == SessionTarget.NEW_TASK -> Decision(true, "session(new-task-allowed)", format)
+                else -> Decision(true, "session", format)
+            }
             else -> Decision(
                 true,
                 if (i.componentPackage != null && i.componentPackage !in i.forcedPackages) "strict-target"

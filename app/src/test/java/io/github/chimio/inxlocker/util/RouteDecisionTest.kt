@@ -125,6 +125,57 @@ class RouteDecisionTest {
             interceptSessionInstall = true, selectedInstaller = selected)).redirect)
     }
 
+    private fun confirm(target: RouteDecision.SessionTarget?, allow: Boolean = false, action: String = RouteDecision.ACTION_CONFIRM_INSTALL) =
+        RouteDecision.decide(Input(action, null, null, null, interceptSessionInstall = true,
+            selectedInstaller = selected, sessionTarget = target, allowIncompatibleSessionTarget = allow))
+
+    @Test fun sessionConfirmationsGoOnlyWhereTheCallersResultSurvives() {
+        // Official InstallerX 26.09: CONFIRM_INSTALL lands on a singleInstance activity.
+        val newTask = confirm(RouteDecision.SessionTarget.NEW_TASK)
+        assertFalse(newTask.redirect)
+        assertEquals("selected-installer-session-new-task", newTask.reason)
+        assertFalse(confirm(RouteDecision.SessionTarget.NEW_TASK, action = RouteDecision.ACTION_CONFIRM_PERMISSIONS).redirect)
+        val none = confirm(RouteDecision.SessionTarget.NO_HANDLER)
+        assertFalse(none.redirect)
+        assertEquals("selected-installer-no-session-handler", none.reason)
+        // A standard-mode entry activity (InstallerX with SessionConfirmActivity) keeps the route.
+        val ok = confirm(RouteDecision.SessionTarget.RESULT_PRESERVING)
+        assertTrue(ok.redirect)
+        assertEquals("session", ok.reason)
+        // Unknown (no PackageManager): previous behaviour.
+        assertTrue(confirm(null).redirect)
+    }
+
+    @Test fun theUsersExplicitChoiceStillSendsToAnIncompatibleTarget() {
+        val d = confirm(RouteDecision.SessionTarget.NEW_TASK, allow = true)
+        assertTrue(d.redirect)
+        assertEquals("session(new-task-allowed)", d.reason)
+        // Not an override for a package that cannot receive the action at all.
+        assertFalse(confirm(RouteDecision.SessionTarget.NO_HANDLER, allow = true).redirect)
+    }
+
+    @Test fun theSessionGuardLeavesEveryOtherActionAlone() {
+        val view = RouteDecision.decide(Input(RouteDecision.ACTION_VIEW, null, "content://p/x.apk", null,
+            selectedInstaller = selected, sessionTarget = RouteDecision.SessionTarget.NEW_TASK))
+        assertTrue(view.redirect)
+        val off = RouteDecision.decide(Input(RouteDecision.ACTION_CONFIRM_INSTALL, null, null, null,
+            selectedInstaller = selected, sessionTarget = RouteDecision.SessionTarget.RESULT_PRESERVING))
+        assertEquals("session-interception-off", off.reason)
+    }
+
+    @Test fun launchModesThatStartANewTaskAreIncompatible() {
+        val c = InstallerPackages::classifySession
+        assertEquals(RouteDecision.SessionTarget.NO_HANDLER, c(emptyList()))
+        assertEquals(RouteDecision.SessionTarget.RESULT_PRESERVING, c(listOf(0 to 0)))
+        assertEquals(RouteDecision.SessionTarget.RESULT_PRESERVING, c(listOf(1 to 0))) // singleTop
+        for (mode in 2..4) assertEquals(RouteDecision.SessionTarget.NEW_TASK, c(listOf(mode to 0)))
+        assertEquals(RouteDecision.SessionTarget.NEW_TASK, c(listOf(0 to 1)))
+        assertEquals(RouteDecision.SessionTarget.NEW_TASK, c(listOf(0 to 2)))
+        assertEquals(RouteDecision.SessionTarget.RESULT_PRESERVING, c(listOf(0 to 3))) // documentLaunchMode never
+        assertEquals("any receiving activity that starts a task is enough", RouteDecision.SessionTarget.NEW_TASK,
+            c(listOf(0 to 0, 3 to 0)))
+    }
+
     @Test fun unrelatedActionsAreNotHandled() {
         val d = RouteDecision.decide(Input("android.intent.action.SEND", "application/vnd.apkm", null, null))
         assertFalse(d.redirect)
