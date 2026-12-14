@@ -17,6 +17,7 @@ object RouteDecision {
         ACTION_VIEW, ACTION_INSTALL_PACKAGE, ACTION_CONFIRM_INSTALL, ACTION_CONFIRM_PERMISSIONS,
         ACTION_UNINSTALL_PACKAGE, ACTION_DELETE,
     )
+    val uninstallActions = setOf(ACTION_DELETE, ACTION_UNINSTALL_PACKAGE)
     private val installActions = setOf(
         ACTION_INSTALL_PACKAGE, ACTION_CONFIRM_INSTALL, ACTION_CONFIRM_PERMISSIONS,
         ACTION_UNINSTALL_PACKAGE, ACTION_DELETE,
@@ -35,6 +36,12 @@ object RouteDecision {
         val componentIsInstaller: Boolean = false,
         val interceptUninstall: Boolean = false,
         val interceptSessionInstall: Boolean = false,
+        /**
+         * Whether the selected installer is installed and handles package archives: false keeps the
+         * native route (redirecting to a missing package would fail the launch), null means unknown
+         * (PackageManager unavailable) and keeps the previous behaviour.
+         */
+        val selectedAvailable: Boolean? = null,
     )
 
     data class Decision(val redirect: Boolean, val reason: String, val format: InstallableFormat.Format?)
@@ -56,6 +63,11 @@ object RouteDecision {
                 else "explicit-component"
                 return Decision(false, why, format)
             }
+        }
+        val uninstall = i.action == ACTION_DELETE || i.action == ACTION_UNINSTALL_PACKAGE
+        if (!uninstall) {
+            if (i.selectedInstaller.isNullOrBlank()) return Decision(false, "no-selected-installer", format)
+            if (i.selectedAvailable == false) return Decision(false, "selected-installer-unavailable", format)
         }
         return when (i.action) {
             ACTION_DELETE, ACTION_UNINSTALL_PACKAGE ->

@@ -24,6 +24,13 @@ internal object InstallerPackages {
         return packageName in installers()
     }
 
+    /** True/false when PackageManager answered, null when it could not be asked. */
+    fun isAvailableInstaller(packageName: String?): Boolean? {
+        if (packageName.isNullOrBlank()) return false
+        if (ComponentResolver.obtainPackageManager() == null) return null
+        return packageName in installers()
+    }
+
     fun invalidate() { readAt = 0L }
 
     private fun installers(): Set<String> {

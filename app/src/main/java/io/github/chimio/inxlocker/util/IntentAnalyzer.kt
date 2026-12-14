@@ -35,6 +35,8 @@ object IntentAnalyzer {
                     InstallerPackages.isInstaller(component.packageName),
                 interceptUninstall = PrefsProvider.getBoolean(PrefsProvider.KEY_INTERCEPT_UNINSTALL, false),
                 interceptSessionInstall = PrefsProvider.getBoolean(PrefsProvider.KEY_INTERCEPT_SESSION_INSTALL, false),
+                selectedAvailable = if (intent.action in RouteDecision.uninstallActions) null
+                else InstallerPackages.isAvailableInstaller(selected),
             )
         )
         // One line per intent, metadata only: no file name, path, query or extras.

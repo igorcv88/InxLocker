@@ -21,6 +21,8 @@ object InstallableFormat {
         "application/vnd.apks" to Format.APKS,
     )
 
+    private val conflictingTopLevel = listOf("image/", "video/", "audio/", "text/", "font/", "model/", "message/")
+
     // Longest first: ".apk.1" must win over ".1", ".apks" over ".apk".
     private val extensions = listOf(
         ".apk.1" to Format.APK,
@@ -34,6 +36,9 @@ object InstallableFormat {
     fun classify(type: String?, data: String?): Format? {
         val mime = type?.trim()?.lowercase()?.substringBefore(';')?.trim()
         if (!mime.isNullOrEmpty()) bundleTypes[mime]?.let { return it }
+        // A MIME type that names another kind of content wins over a misleading extension;
+        // generic and archive types (application/*, */*, none) still defer to the extension.
+        if (mime != null && conflictingTopLevel.any { mime.startsWith(it) }) return null
         if (!schemeAllowed(data)) return null
         return extensionFormat(data)
     }

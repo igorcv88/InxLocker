@@ -105,27 +105,53 @@ class RouteDecisionTest {
 
     @Test fun forcedComponentPackagesStillRedirect() {
         val d = RouteDecision.decide(Input(RouteDecision.ACTION_VIEW, null, "content://p/x.apk", other,
-            forcedPackages = setOf(other)))
+            forcedPackages = setOf(other), selectedInstaller = selected))
         assertTrue(d.redirect)
         assertEquals("installable", d.reason)
     }
 
     @Test fun installActionsNeedNoFormatAndKeepTheirSwitches() {
-        assertTrue(RouteDecision.decide(Input(RouteDecision.ACTION_INSTALL_PACKAGE, null, null, null)).redirect)
+        assertTrue(RouteDecision.decide(Input(RouteDecision.ACTION_INSTALL_PACKAGE, null, null, null,
+            selectedInstaller = selected)).redirect)
         val del = RouteDecision.decide(Input(RouteDecision.ACTION_DELETE, null, "package:x", null))
         assertFalse(del.redirect)
         assertEquals("uninstall-interception-off", del.reason)
         assertTrue(RouteDecision.decide(Input(RouteDecision.ACTION_DELETE, null, "package:x", null,
             interceptUninstall = true)).redirect)
-        val confirm = RouteDecision.decide(Input(RouteDecision.ACTION_CONFIRM_INSTALL, null, null, null))
+        val confirm = RouteDecision.decide(Input(RouteDecision.ACTION_CONFIRM_INSTALL, null, null, null,
+            selectedInstaller = selected))
         assertEquals("session-interception-off", confirm.reason)
         assertTrue(RouteDecision.decide(Input(RouteDecision.ACTION_CONFIRM_INSTALL, null, null, null,
-            interceptSessionInstall = true)).redirect)
+            interceptSessionInstall = true, selectedInstaller = selected)).redirect)
     }
 
     @Test fun unrelatedActionsAreNotHandled() {
         val d = RouteDecision.decide(Input("android.intent.action.SEND", "application/vnd.apkm", null, null))
         assertFalse(d.redirect)
         assertEquals("action-not-handled", d.reason)
+    }
+
+    @Test fun unavailableOrMissingSelectionKeepsTheNativeRoute() {
+        val gone = RouteDecision.decide(Input(RouteDecision.ACTION_VIEW, null, "content://p/x.apkm", null,
+            selectedInstaller = selected, selectedAvailable = false))
+        assertFalse(gone.redirect)
+        assertEquals("selected-installer-unavailable", gone.reason)
+        val unknown = RouteDecision.decide(Input(RouteDecision.ACTION_VIEW, null, "content://p/x.apkm", null,
+            selectedInstaller = selected, selectedAvailable = null))
+        assertTrue(unknown.redirect)
+        val none = RouteDecision.decide(Input(RouteDecision.ACTION_INSTALL_PACKAGE, null, null, null,
+            selectedInstaller = ""))
+        assertFalse(none.redirect)
+        assertEquals("no-selected-installer", none.reason)
+        // Uninstall routes follow their own target setting and are not gated by the install selection.
+        assertTrue(RouteDecision.decide(Input(RouteDecision.ACTION_DELETE, null, "package:x", null,
+            selectedInstaller = "", interceptUninstall = true, selectedAvailable = false)).redirect)
+    }
+
+    @Test fun aConflictingSpecificMimeWinsOverTheExtension() {
+        assertEquals(null, InstallableFormat.classify("image/png", "content://p/x.apk"))
+        assertEquals(null, InstallableFormat.classify("text/plain", "file:///x.apkm"))
+        assertEquals(Format.APKM, InstallableFormat.classify("application/zip", "content://p/x.apkm"))
+        assertEquals(Format.XAPK, InstallableFormat.classify("*/*", "content://p/x.xapk"))
     }
 }
