@@ -2,6 +2,7 @@
 
 package io.github.chimio.inxlocker.util
 
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -38,20 +39,39 @@ internal object InstallerPackages {
     /**
      * How the package's activities for this session action would be launched, from their declared
      * launch modes (PackageManager only, no content provider). Null when PackageManager is unavailable.
+     *
+     * When [forcedClass] is set, IntentRedirector launches that component explicitly, so only its
+     * own launch mode matters and it needs no intent filter for the action.
      */
-    fun sessionTarget(packageName: String?, action: String?): RouteDecision.SessionTarget? {
+    fun sessionTarget(packageName: String?, action: String?, forcedClass: String? = null): RouteDecision.SessionTarget? {
         if (packageName.isNullOrBlank() || action.isNullOrBlank()) return null
-        val key = "$packageName $action"
+        val key = "$packageName $action ${forcedClass.orEmpty()}"
         val now = SystemClock.elapsedRealtime()
         sessionTargets[key]?.let { (at, value) -> if (now - at < TTL_MS) return value }
         val pm = ComponentResolver.obtainPackageManager() ?: return null
-        val infos = runCatching {
-            pm.queryIntentActivities(Intent(action).setPackage(packageName), PackageManager.MATCH_DEFAULT_ONLY)
-        }.onFailure { w(TAG, "session query failed: ${it.javaClass.simpleName}") }.getOrNull() ?: return null
-        val modes = infos.mapNotNull { it.activityInfo }.map { it.launchMode to it.documentLaunchMode }
+        val infos = if (forcedClass.isNullOrBlank()) {
+            runCatching {
+                pm.queryIntentActivities(Intent(action).setPackage(packageName), PackageManager.MATCH_DEFAULT_ONLY)
+                    .mapNotNull { it.activityInfo }
+            }.onFailure { w(TAG, "session query failed: ${it.javaClass.simpleName}") }.getOrNull() ?: return null
+        } else {
+            try {
+                listOf(pm.getActivityInfo(ComponentName(packageName, forcedClass), 0))
+            } catch (_: PackageManager.NameNotFoundException) {
+                emptyList()
+            } catch (t: Throwable) {
+                w(TAG, "session component query failed: ${t.javaClass.simpleName}")
+                return null
+            }
+        }
+        val modes = infos.map { it.launchMode to it.documentLaunchMode }
         val value = classifySession(modes)
         sessionTargets[key] = now to value
-        i(TAG, "session target package=$packageName action=$action activities=${modes.size} target=$value")
+        i(
+            TAG,
+            "session target package=$packageName action=$action forced=${!forcedClass.isNullOrBlank()} " +
+                "activities=${modes.size} target=$value"
+        )
         return value
     }
 
