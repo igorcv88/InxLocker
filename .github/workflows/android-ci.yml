@@ -61,14 +61,23 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew --no-daemon assembleRelease
-          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          # archivesName gives "InxLocker_<version>(<code>)-release-unsigned.apk": copy the one
+          # unsigned output to a fixed name so the signing job never depends on the version.
+          mapfile -t apks < <(find app/build/outputs/apk/release -maxdepth 1 -name '*-release-unsigned.apk')
+          if [[ ${#apks[@]} -ne 1 ]]; then
+            echo "::error::Expected one unsigned release APK, found ${#apks[@]}" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/pr-unsigned"
+          cp "${apks[0]}" "$RUNNER_TEMP/pr-unsigned/app-release-unsigned.apk"
+          test -s "$RUNNER_TEMP/pr-unsigned/app-release-unsigned.apk"
 
       - name: Transfer unsigned APK to signing job (deleted right after)
         if: steps.pr_build.outcome == 'success'
         id: upload_unsigned
         uses: actions/upload-artifact@v7
         with:
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: ${{ runner.temp }}/pr-unsigned/app-release-unsigned.apk
           archive: false
           if-no-files-found: error
           retention-days: 1
