@@ -46,6 +46,9 @@ jobs:
           sed -i 's/\r$//' ./gradlew
           chmod +x ./gradlew
 
+      - name: Run unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
       - name: 准备签名密钥库
         if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false }}
         env:

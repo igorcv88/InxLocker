@@ -86,7 +86,10 @@ object IntentRedirector {
                     }
                 }
             }
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // Session confirmations expect an activity result: NEW_TASK would cancel it and make the
+            // caller abandon the session, so their original flags are kept (see RedirectFlags).
+            val extraFlags = RedirectFlags.flagsToAdd(intent.action)
+            if (extraFlags != 0) intent.addFlags(extraFlags)
         } else {
             if (isUninstall) {
                 intent.component = null
