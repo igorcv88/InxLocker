@@ -16,8 +16,8 @@ object IntentAnalyzer {
         val component = intent.component
         val strict = PrefsProvider.getBoolean(PrefsProvider.KEY_STRICT_INSTALLER_TARGET, false)
         val selected = PrefsProvider.getString(PrefsProvider.KEY_SELECTED_INSTALLER_PACKAGE, "")
-        val forcedComponentPackages = PrefsProvider
-            .getStringSet(PrefsProvider.KEY_FORCED_INSTALLER_COMPONENTS)
+        val forcedComponents = PrefsProvider.getStringSet(PrefsProvider.KEY_FORCED_INSTALLER_COMPONENTS)
+        val forcedComponentPackages = forcedComponents
             .mapNotNull { it.substringBefore('/', missingDelimiterValue = "").takeIf { pkg -> pkg.isNotBlank() } }
             .toSet()
         val data = intent.data?.toString()
@@ -39,7 +39,13 @@ object IntentAnalyzer {
                 else InstallerPackages.isAvailableInstaller(selected),
                 sessionTarget = if (intent.action == RouteDecision.ACTION_CONFIRM_INSTALL ||
                     intent.action == RouteDecision.ACTION_CONFIRM_PERMISSIONS
-                ) InstallerPackages.sessionTarget(selected, intent.action) else null,
+                ) InstallerPackages.sessionTarget(
+                    selected,
+                    intent.action,
+                    // Same lookup as IntentRedirector: a forced component is launched explicitly.
+                    forcedClass = forcedComponents.firstOrNull { !selected.isNullOrBlank() && it.startsWith("$selected/") }
+                        ?.substringAfter('/', ""),
+                ) else null,
                 allowIncompatibleSessionTarget =
                     PrefsProvider.getBoolean(PrefsProvider.KEY_ALLOW_INCOMPATIBLE_SESSION_TARGET, false),
             )
