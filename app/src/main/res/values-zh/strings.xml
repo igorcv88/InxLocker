@@ -55,4 +55,6 @@
     <string name="hot_reload_summary">完成 · 成功 %1$d / 失败 %2$d / 进程终止 %3$d（共 %4$d）</string>
     <string name="bypass_coloros_adb_intercept_title">绕过 ColorOS ADB 拦截</string>
     <string name="bypass_coloros_adb_intercept_desc">绕过 Oplus/ColorOS 将 adb install 重定向到默认安装器</string>
+    <string name="strict_installer_target_title">严格安装器目标</string>
+    <string name="strict_installer_target_desc">即使应用显式指定了其他安装器（例如同一安装器的另一个版本），也重定向到所选安装器</string>
 </resources>

@@ -170,7 +170,7 @@ internal object ComponentResolver {
      * 隐藏 API 通过反射访问，取不到时返回 null（调用方回退到原有行为）。
      */
     @SuppressLint("PrivateApi")
-    private fun obtainPackageManager(): PackageManager? {
+    internal fun obtainPackageManager(): PackageManager? {
         packageManager?.let { return it }
         if (packageManagerLoaded) return packageManager
         packageManagerLoaded = true

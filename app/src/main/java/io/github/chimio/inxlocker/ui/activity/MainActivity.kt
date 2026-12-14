@@ -211,6 +211,10 @@ class MainActivity : ComponentActivity() {
         PrefsProvider.putBoolean(PrefsProvider.KEY_FIX_PERMISSIONS, enabled)
     }
 
+    private fun saveStrictInstallerTarget(enabled: Boolean) {
+        PrefsProvider.putBoolean(PrefsProvider.KEY_STRICT_INSTALLER_TARGET, enabled)
+    }
+
     private fun saveBypassColorOsAdbInterceptEnabled(enabled: Boolean) {
         PrefsProvider.putBoolean(PrefsProvider.KEY_BYPASS_COLOROS_ADB_INTERCEPT, enabled)
     }
@@ -250,7 +254,8 @@ class MainActivity : ComponentActivity() {
         val interceptUninstall: Boolean,
         val interceptSessionInstall: Boolean,
         val fixPermissions: Boolean,
-        val bypassColorOsAdbIntercept: Boolean
+        val bypassColorOsAdbIntercept: Boolean,
+        val strictInstallerTarget: Boolean
     )
 
     @Composable
@@ -282,6 +287,7 @@ class MainActivity : ComponentActivity() {
         var interceptSessionInstallEnabled by remember { mutableStateOf(PrefsProvider.interceptSessionInstall.value) }
         var fixPermissionsEnabled by remember { mutableStateOf(PrefsProvider.fixPermissions.value) }
         var bypassColorOsAdbInterceptEnabled by remember { mutableStateOf(PrefsProvider.bypassColorOsAdbIntercept.value) }
+        var strictInstallerTargetEnabled by remember { mutableStateOf(PrefsProvider.strictInstallerTarget.value) }
 
         LaunchedEffect(Unit) {
             snapshotFlow {
@@ -295,7 +301,8 @@ class MainActivity : ComponentActivity() {
                     interceptUninstall = PrefsProvider.interceptUninstall.value,
                     interceptSessionInstall = PrefsProvider.interceptSessionInstall.value,
                     fixPermissions = PrefsProvider.fixPermissions.value,
-                    bypassColorOsAdbIntercept = PrefsProvider.bypassColorOsAdbIntercept.value
+                    bypassColorOsAdbIntercept = PrefsProvider.bypassColorOsAdbIntercept.value,
+                    strictInstallerTarget = PrefsProvider.strictInstallerTarget.value
                 )
             }.collect { s ->
                 if (s.selectedPackage != selectedPackage) selectedPackage = s.selectedPackage
@@ -312,6 +319,7 @@ class MainActivity : ComponentActivity() {
                     interceptSessionInstallEnabled = s.interceptSessionInstall
                 if (s.fixPermissions != fixPermissionsEnabled) fixPermissionsEnabled = s.fixPermissions
                 if (s.bypassColorOsAdbIntercept != bypassColorOsAdbInterceptEnabled) bypassColorOsAdbInterceptEnabled = s.bypassColorOsAdbIntercept
+                if (s.strictInstallerTarget != strictInstallerTargetEnabled) strictInstallerTargetEnabled = s.strictInstallerTarget
             }
         }
 
@@ -514,6 +522,19 @@ class MainActivity : ComponentActivity() {
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                     ) {
                         Column {
+                            SettingsSwitchRow(
+                                item = SwitchItem(
+                                    icon = Icons.Default.Lock,
+                                    title = stringResource(R.string.strict_installer_target_title),
+                                    subtitle = stringResource(R.string.strict_installer_target_desc),
+                                    isChecked = strictInstallerTargetEnabled,
+                                    onCheckedChange = { newState ->
+                                        strictInstallerTargetEnabled = newState
+                                        saveStrictInstallerTarget(newState)
+                                    }
+                                ),
+                                showDivider = true
+                            )
                             SettingsSwitchRow(
                                 item = SwitchItem(
                                     icon = Icons.Default.Warning,

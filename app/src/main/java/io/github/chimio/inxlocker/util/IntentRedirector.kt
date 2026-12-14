@@ -49,9 +49,9 @@ object IntentRedirector {
 
     fun redirect(intent: Intent, tag: String = TAG) {
         try {
-            IntentSnapshot.capture(intent)
+            val original = IntentSnapshot.capture(intent)
             applyRedirection(intent)
-            logRedirection(intent, tag)
+            logRedirection(original, intent, tag)
         } catch (e: Exception) {
             e(tag, "Redirect intent error: ${e.message}", e)
         }
@@ -109,12 +109,15 @@ object IntentRedirector {
         }
     }
 
-    private fun logRedirection(current: Intent, tag: String) {
-        i(tag, "Intent redirection:")
-        i(tag, "- Target package: ${current.`package` ?: "<system default>"}")
-        i(tag, "- Target component: ${current.component ?: "<none>"}")
-        i(tag, "- Intent action: ${current.action}")
-        i(tag, "- Intent extras: ${IntentAnalyzer.formatExtras(current)}")
+    private fun logRedirection(original: IntentSnapshot, current: Intent, tag: String) {
+        // One line, metadata only: extras are listed by key, never by value.
+        i(
+            tag,
+            "routed from=${original.component?.flattenToShortString() ?: original.packageName ?: "<resolver>"} " +
+                "to=${current.component?.flattenToShortString() ?: current.`package` ?: "<system default>"} " +
+                "action=${original.action}->${current.action} flags=0x${Integer.toHexString(current.flags)} " +
+                "extras=${current.extras?.keySet()?.sorted() ?: "none"}"
+        )
         if (current.action == ACTION_DELETE || current.action == ACTION_UNINSTALL_PACKAGE) {
             i(tag, "- Intercept uninstall intent, redirecting to specified installer")
         }
