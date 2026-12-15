@@ -26,7 +26,8 @@ android {
         applicationId = "io.github.chimio.inxlocker"
         minSdk = 26
         targetSdk = 37
-        versionCode = gitCommitCountOrNull() ?: 12
+        versionCode = (gitCommitCountOrNull() ?: 12) +
+            (project.findProperty("inxlocker.versionCodeOffset") as String? ?: "0").toInt()
         versionName = "1.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -246,10 +246,9 @@ jobs:
         id: version
         run: |
           VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
-          VERSION_CODE=$(grep -oP 'versionCode\s*=\s*\K\d+' app/build.gradle.kts || echo "")
-          if [ -z "$VERSION_CODE" ]; then
-            VERSION_CODE=$(git rev-list --count HEAD)
-          fi
+          # Same formula as app/build.gradle.kts: commit count + inxlocker.versionCodeOffset.
+          OFFSET=$(grep -oP '^inxlocker\.versionCodeOffset=\K\d+' gradle.properties || echo 0)
+          VERSION_CODE=$(( $(git rev-list --count HEAD) + OFFSET ))
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "tag=${VERSION_CODE}-${VERSION_NAME}" >> "$GITHUB_OUTPUT"
