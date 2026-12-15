@@ -20,6 +20,7 @@ object PrefsProvider {
     const val KEY_INTERCEPT_SESSION_INSTALL = "intercept_session_install"
     const val KEY_FIX_PERMISSIONS = "fix_permissions"
     const val KEY_BYPASS_COLOROS_ADB_INTERCEPT = "bypass_coloros_adb_intercept"
+    const val KEY_STRICT_INSTALLER_TARGET = "strict_installer_target"
 
     private var prefs: SharedPreferences? = null
     private val cache = ConcurrentHashMap<String, Any>()
@@ -36,6 +37,7 @@ object PrefsProvider {
     val interceptSessionInstall = mutableStateOf(false)
     val fixPermissions = mutableStateOf(false)
     val bypassColorOsAdbIntercept = mutableStateOf(false)
+    val strictInstallerTarget = mutableStateOf(false)
 
     private val changeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         key?.let {
@@ -50,6 +52,7 @@ object PrefsProvider {
                 it == KEY_FORCED_INSTALLER_COMPONENTS
             ) {
                 ComponentResolver.invalidate()
+                InstallerPackages.invalidate()
             }
             d(TAG, "Config updated: $it = $newValue")
         }
@@ -70,6 +73,7 @@ object PrefsProvider {
             KEY_INTERCEPT_SESSION_INSTALL -> interceptSessionInstall.value = value as? Boolean ?: false
             KEY_FIX_PERMISSIONS -> fixPermissions.value = value as? Boolean ?: false
             KEY_BYPASS_COLOROS_ADB_INTERCEPT -> bypassColorOsAdbIntercept.value = value as? Boolean ?: false
+            KEY_STRICT_INSTALLER_TARGET -> strictInstallerTarget.value = value as? Boolean ?: false
         }
     }
 
@@ -84,6 +88,7 @@ object PrefsProvider {
         interceptSessionInstall.value = getBoolean(KEY_INTERCEPT_SESSION_INSTALL, false)
         fixPermissions.value = getBoolean(KEY_FIX_PERMISSIONS, false)
         bypassColorOsAdbIntercept.value = getBoolean(KEY_BYPASS_COLOROS_ADB_INTERCEPT, false)
+        strictInstallerTarget.value = getBoolean(KEY_STRICT_INSTALLER_TARGET, false)
     }
 
     fun isModuleActive(): Boolean = _moduleActive

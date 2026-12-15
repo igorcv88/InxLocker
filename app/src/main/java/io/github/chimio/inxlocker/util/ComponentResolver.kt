@@ -93,13 +93,13 @@ internal object ComponentResolver {
             // 只在被 OEM 自家 resolver 劫持时接管（当前已知 HarmonyOS/EMUI 的 HwResolverActivity）。
             // 其余情况（如 AOSP 上目标包内有多个安装入口时系统给出的 ResolverActivity）
             // 仍然交给用户选择，不改变原有行为。
-            i(TAG, "System resolved $probe to ${resolvedPackage}/${resolved.activityInfo?.name}, keep package-only behavior")
+            i(TAG, "System resolved ${describe(probe)} to ${resolvedPackage}/${resolved.activityInfo?.name}, keep package-only behavior")
             return null
         }
 
         i(
             TAG,
-            "System resolved $probe to ${resolved.activityInfo?.let { "${it.packageName}/${it.name}" }}, " +
+            "System resolved ${describe(probe)} to ${resolved.activityInfo?.let { "${it.packageName}/${it.name}" }}, " +
                 "falling back to explicit component for $targetPackage"
         )
 
@@ -113,7 +113,7 @@ internal object ComponentResolver {
             }
 
         if (candidates.isEmpty()) {
-            i(TAG, "No exported activity in $targetPackage for $probe")
+            i(TAG, "No exported activity in $targetPackage for ${describe(probe)}")
             return null
         }
 
@@ -154,6 +154,11 @@ internal object ComponentResolver {
         return score
     }
 
+    /** Metadata only: never the URI, its authority, path or extras values. */
+    internal fun describe(intent: Intent): String =
+        "action=${intent.action ?: "-"} type=${intent.type ?: "-"} " +
+            "scheme=${intent.data?.scheme ?: "-"} pkg=${intent.`package` ?: "-"}"
+
     private fun cacheKey(intent: Intent, targetPackage: String): String {
         val categories = intent.categories?.sorted()?.joinToString(",").orEmpty()
         return listOf(
@@ -170,7 +175,7 @@ internal object ComponentResolver {
      * 隐藏 API 通过反射访问，取不到时返回 null（调用方回退到原有行为）。
      */
     @SuppressLint("PrivateApi")
-    private fun obtainPackageManager(): PackageManager? {
+    internal fun obtainPackageManager(): PackageManager? {
         packageManager?.let { return it }
         if (packageManagerLoaded) return packageManager
         packageManagerLoaded = true

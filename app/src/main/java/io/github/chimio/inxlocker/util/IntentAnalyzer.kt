@@ -6,8 +6,6 @@ import android.content.Intent
 
 object IntentAnalyzer {
     private const val TAG = "IntentAnalyzer"
-    private const val INTENT_ACTION_CONFIRM_INSTALL = "android.content.pm.action.CONFIRM_INSTALL"
-    private const val INTENT_ACTION_CONFIRM_PERMISSIONS = "android.content.pm.action.CONFIRM_PERMISSIONS"
 
     sealed class Result {
         object ShouldRedirect : Result()
@@ -15,100 +13,49 @@ object IntentAnalyzer {
     }
 
     fun analyze(intent: Intent): Result = runCatching {
-        val original = IntentSnapshot.capture(intent)
-
-        d(TAG, "Intent action: ${original.action}")
-        d(TAG, "Intent component: ${original.component}")
-        d(TAG, "package: ${original.packageName}")
-        d(TAG, "Intent type: ${intent.type}")
-        d(TAG, "Intent data: ${intent.data}")
-        d(TAG, "Intent clipData: ${intent.clipData}")
-        d(TAG, "Intent extras: ${formatExtras(intent)}")
-
-        if (intent.action !in allowedActions) return Result.ShouldNotRedirect
-
+        val component = intent.component
+        val strict = PrefsProvider.getBoolean(PrefsProvider.KEY_STRICT_INSTALLER_TARGET, false)
+        val selected = PrefsProvider.getString(PrefsProvider.KEY_SELECTED_INSTALLER_PACKAGE, "")
         val forcedComponentPackages = PrefsProvider
-            .getStringSet("forced_installer_components")
+            .getStringSet(PrefsProvider.KEY_FORCED_INSTALLER_COMPONENTS)
             .mapNotNull { it.substringBefore('/', missingDelimiterValue = "").takeIf { pkg -> pkg.isNotBlank() } }
             .toSet()
-
-        intent.takeIf {
-            mimeTypeFromIntent(it) || hasValidAction(it) || mimeTypeFromCIntentData(it)
-        }?.takeIf {
-            !hasSpecificComponent(it) || (it.component?.packageName in forcedComponentPackages)
-        }?.run {
-            when (action) {
-                Intent.ACTION_DELETE,
-                Intent.ACTION_UNINSTALL_PACKAGE -> {
-                    if (PrefsProvider.getBoolean("intercept_uninstall", false)) {
-                        Result.ShouldRedirect
-                    } else {
-                        Result.ShouldNotRedirect
-                    }
-                }
-
-                INTENT_ACTION_CONFIRM_INSTALL,
-                INTENT_ACTION_CONFIRM_PERMISSIONS -> {
-                    if (PrefsProvider.getBoolean("intercept_session_install", false)) {
-                        Result.ShouldRedirect
-                    } else {
-                        Result.ShouldNotRedirect
-                    }
-                }
-
-                else -> Result.ShouldRedirect
-            }
-        } ?: Result.ShouldNotRedirect
+        val data = intent.data?.toString()
+        val decision = RouteDecision.decide(
+            RouteDecision.Input(
+                action = intent.action,
+                type = intent.type,
+                data = data,
+                componentPackage = component?.packageName,
+                forcedPackages = forcedComponentPackages,
+                selectedInstaller = selected,
+                strictTarget = strict,
+                // PackageManager is only asked when the answer can change the decision.
+                componentIsInstaller = component != null && strict &&
+                    InstallerPackages.isInstaller(component.packageName),
+                interceptUninstall = PrefsProvider.getBoolean(PrefsProvider.KEY_INTERCEPT_UNINSTALL, false),
+                interceptSessionInstall = PrefsProvider.getBoolean(PrefsProvider.KEY_INTERCEPT_SESSION_INSTALL, false),
+                selectedAvailable = if (intent.action in RouteDecision.uninstallActions) null
+                else InstallerPackages.isAvailableInstaller(selected),
+            )
+        )
+        // One line per intent, metadata only: no file name, path, query or extras.
+        if (decision.reason != "action-not-handled") {
+            i(
+                TAG,
+                "route decision=${if (decision.redirect) "redirect" else "keep"} reason=${decision.reason} " +
+                    "action=${intent.action} type=${intent.type ?: "none"} data=${InstallableFormat.redact(data)} " +
+                    "format=${decision.format ?: "none"} component=${component?.flattenToShortString() ?: "none"} " +
+                    "package=${intent.`package` ?: "none"} selected=${selected?.ifBlank { null } ?: "none"} strict=$strict"
+            )
+        }
+        if (decision.redirect) Result.ShouldRedirect else Result.ShouldNotRedirect
     }.getOrElse {
+        e(TAG, "route decision=keep reason=error:${it.javaClass.simpleName}")
         Result.ShouldNotRedirect
     }
 
-    fun formatExtras(intent: Intent): String {
-        return intent.extras?.let { bundle ->
-            if (bundle.isEmpty) "{}"
-            else bundle.keySet().joinToString(", ", "{", "}") { key ->
-                "$key=${bundle.get(key)}"
-            }
-        } ?: "null"
-    }
-
-    private fun hasValidAction(intent: Intent): Boolean {
-        return intent.action in listOf(
-            Intent.ACTION_INSTALL_PACKAGE,
-            INTENT_ACTION_CONFIRM_INSTALL,
-            INTENT_ACTION_CONFIRM_PERMISSIONS,
-            Intent.ACTION_UNINSTALL_PACKAGE,
-            Intent.ACTION_DELETE
-        )
-    }
-
-    private fun mimeTypeFromIntent(intent: Intent): Boolean {
-        return intent.type == "application/vnd.android.package-archive"
-    }
-
-    //字符串分析大法，不优雅，但是好像没什么问题
-    private fun mimeTypeFromCIntentData(intent: Intent): Boolean {
-        val uri = intent.data?.toString().orEmpty()
-        return hasApkFileExtension(uri) &&
-                (uri.startsWith("file://") || uri.startsWith("content://"))
-    }
-
-    private fun hasApkFileExtension(uri: String): Boolean {
-        val ext = uri.lowercase()
-        return listOf(".apk", ".apks", ".apk.1").any { ext.endsWith(it) }
-    }
-
-    private fun hasSpecificComponent(intent: Intent): Boolean {
-        return intent.component != null
-    }
-
-
-    private val allowedActions = listOf(
-        Intent.ACTION_VIEW,
-        Intent.ACTION_INSTALL_PACKAGE,
-        INTENT_ACTION_CONFIRM_INSTALL,
-        INTENT_ACTION_CONFIRM_PERMISSIONS,
-        Intent.ACTION_UNINSTALL_PACKAGE,
-        Intent.ACTION_DELETE
-    )
+    /** Extras by key only: values can carry file names or caller data. */
+    fun formatExtras(intent: Intent): String =
+        intent.extras?.keySet()?.sorted()?.joinToString(", ", "{", "}") ?: "null"
 }

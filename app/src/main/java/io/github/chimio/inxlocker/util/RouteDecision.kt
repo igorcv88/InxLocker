@@ -1,0 +1,87 @@
+package io.github.chimio.inxlocker.util
+
+/**
+ * The redirect decision for one intent, separated from Android types so every branch is
+ * unit-testable. The reason is logged verbatim: a missed interception has to be distinguishable
+ * from a rendering problem in the installer it lands on.
+ */
+object RouteDecision {
+    const val ACTION_VIEW = "android.intent.action.VIEW"
+    const val ACTION_INSTALL_PACKAGE = "android.intent.action.INSTALL_PACKAGE"
+    const val ACTION_DELETE = "android.intent.action.DELETE"
+    const val ACTION_UNINSTALL_PACKAGE = "android.intent.action.UNINSTALL_PACKAGE"
+    const val ACTION_CONFIRM_INSTALL = "android.content.pm.action.CONFIRM_INSTALL"
+    const val ACTION_CONFIRM_PERMISSIONS = "android.content.pm.action.CONFIRM_PERMISSIONS"
+
+    private val handledActions = setOf(
+        ACTION_VIEW, ACTION_INSTALL_PACKAGE, ACTION_CONFIRM_INSTALL, ACTION_CONFIRM_PERMISSIONS,
+        ACTION_UNINSTALL_PACKAGE, ACTION_DELETE,
+    )
+    val uninstallActions = setOf(ACTION_DELETE, ACTION_UNINSTALL_PACKAGE)
+    private val installActions = setOf(
+        ACTION_INSTALL_PACKAGE, ACTION_CONFIRM_INSTALL, ACTION_CONFIRM_PERMISSIONS,
+        ACTION_UNINSTALL_PACKAGE, ACTION_DELETE,
+    )
+
+    data class Input(
+        val action: String?,
+        val type: String?,
+        val data: String?,
+        /** Package of the explicit component, or null when the intent names none. */
+        val componentPackage: String?,
+        val forcedPackages: Set<String> = emptySet(),
+        val selectedInstaller: String? = null,
+        val strictTarget: Boolean = false,
+        /** Whether the explicit component's package handles package-archive installs. */
+        val componentIsInstaller: Boolean = false,
+        val interceptUninstall: Boolean = false,
+        val interceptSessionInstall: Boolean = false,
+        /**
+         * Whether the selected installer is installed and handles package archives: false keeps the
+         * native route (redirecting to a missing package would fail the launch), null means unknown
+         * (PackageManager unavailable) and keeps the previous behaviour.
+         */
+        val selectedAvailable: Boolean? = null,
+    )
+
+    data class Decision(val redirect: Boolean, val reason: String, val format: InstallableFormat.Format?)
+
+    fun decide(i: Input): Decision {
+        val format = InstallableFormat.classify(i.type, i.data)
+        if (i.action !in handledActions) return Decision(false, "action-not-handled", format)
+        if (format == null && i.action !in installActions) return Decision(false, "not-installable", null)
+        if (i.componentPackage != null) {
+            val allowed = when {
+                i.componentPackage in i.forcedPackages -> true
+                i.strictTarget && i.componentIsInstaller && !i.selectedInstaller.isNullOrBlank()
+                    && i.componentPackage != i.selectedInstaller -> true
+                else -> false
+            }
+            if (!allowed) {
+                val why = if (i.componentPackage == i.selectedInstaller) "explicit-selected-installer"
+                else if (i.componentIsInstaller) "explicit-other-installer(strict-off)"
+                else "explicit-component"
+                return Decision(false, why, format)
+            }
+        }
+        val uninstall = i.action == ACTION_DELETE || i.action == ACTION_UNINSTALL_PACKAGE
+        if (!uninstall) {
+            if (i.selectedInstaller.isNullOrBlank()) return Decision(false, "no-selected-installer", format)
+            if (i.selectedAvailable == false) return Decision(false, "selected-installer-unavailable", format)
+        }
+        return when (i.action) {
+            ACTION_DELETE, ACTION_UNINSTALL_PACKAGE ->
+                if (i.interceptUninstall) Decision(true, "uninstall", format)
+                else Decision(false, "uninstall-interception-off", format)
+            ACTION_CONFIRM_INSTALL, ACTION_CONFIRM_PERMISSIONS ->
+                if (i.interceptSessionInstall) Decision(true, "session", format)
+                else Decision(false, "session-interception-off", format)
+            else -> Decision(
+                true,
+                if (i.componentPackage != null && i.componentPackage !in i.forcedPackages) "strict-target"
+                else "installable",
+                format,
+            )
+        }
+    }
+}

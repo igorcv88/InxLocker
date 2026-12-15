@@ -56,4 +56,6 @@
     <string name="hot_reload_summary">Done · success %1$d / failed %2$d / died %3$d (total %4$d)</string>
     <string name="bypass_coloros_adb_intercept_title">Bypass ColorOS ADB Intercept</string>
     <string name="bypass_coloros_adb_intercept_desc">Bypass Oplus/ColorOS redirection of adb install to default installer</string>
+    <string name="strict_installer_target_title">Strict installer target</string>
+    <string name="strict_installer_target_desc">Redirect apps that explicitly open another installer (for example a second build of the same installer) to the selected one</string>
 </resources>

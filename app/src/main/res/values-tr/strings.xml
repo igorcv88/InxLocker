@@ -70,4 +70,6 @@
 
     <string name="bypass_coloros_adb_intercept_title">ColorOS ADB Yönlendirmesini Atla</string>
     <string name="bypass_coloros_adb_intercept_desc">Oplus/ColorOS\'un adb install işlemlerini varsayılan yükleyiciye yönlendirmesini atla</string>
+    <string name="strict_installer_target_title">Katı yükleyici hedefi</string>
+    <string name="strict_installer_target_desc">Başka bir yükleyiciyi açıkça çağıran uygulamaları seçili yükleyiciye yönlendir</string>
 </resources>

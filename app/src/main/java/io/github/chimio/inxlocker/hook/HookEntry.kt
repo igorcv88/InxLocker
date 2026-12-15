@@ -491,7 +491,7 @@ class HookEntry : XposedModule() {
         source: String,
         onRedirect: (() -> Unit)? = null
     ) {
-        i(TAG, "$source: Processing intent $intent")
+        i(TAG, "$source: Processing intent ${intent?.let { ComponentResolver.describe(it) } ?: "null"}")
 
         intent?.let {
             when (IntentAnalyzer.analyze(it)) {
