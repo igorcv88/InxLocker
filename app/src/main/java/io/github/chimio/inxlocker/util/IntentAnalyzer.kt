@@ -8,7 +8,8 @@ object IntentAnalyzer {
     private const val TAG = "IntentAnalyzer"
 
     sealed class Result {
-        object ShouldRedirect : Result()
+        /** [bridge]: through the session bridge activity (RouteDecision.Decision.bridge). */
+        data class ShouldRedirect(val bridge: Boolean = false) : Result()
         object ShouldNotRedirect : Result()
     }
 
@@ -48,6 +49,7 @@ object IntentAnalyzer {
                 ) else null,
                 allowIncompatibleSessionTarget =
                     PrefsProvider.getBoolean(PrefsProvider.KEY_ALLOW_INCOMPATIBLE_SESSION_TARGET, false),
+                sessionBridge = PrefsProvider.getBoolean(PrefsProvider.KEY_SESSION_BRIDGE, true),
             )
         )
         // One line per intent, metadata only: no file name, path, query or extras.
@@ -60,7 +62,7 @@ object IntentAnalyzer {
                     "package=${intent.`package` ?: "none"} selected=${selected?.ifBlank { null } ?: "none"} strict=$strict"
             )
         }
-        if (decision.redirect) Result.ShouldRedirect else Result.ShouldNotRedirect
+        if (decision.redirect) Result.ShouldRedirect(decision.bridge) else Result.ShouldNotRedirect
     }.getOrElse {
         e(TAG, "route decision=keep reason=error:${it.javaClass.simpleName}")
         Result.ShouldNotRedirect

@@ -125,9 +125,37 @@ class RouteDecisionTest {
             interceptSessionInstall = true, selectedInstaller = selected)).redirect)
     }
 
-    private fun confirm(target: RouteDecision.SessionTarget?, allow: Boolean = false, action: String = RouteDecision.ACTION_CONFIRM_INSTALL) =
-        RouteDecision.decide(Input(action, null, null, null, interceptSessionInstall = true,
-            selectedInstaller = selected, sessionTarget = target, allowIncompatibleSessionTarget = allow))
+    private fun confirm(
+        target: RouteDecision.SessionTarget?,
+        allow: Boolean = false,
+        action: String = RouteDecision.ACTION_CONFIRM_INSTALL,
+        bridge: Boolean = false,
+    ) = RouteDecision.decide(Input(action, null, null, null, interceptSessionInstall = true,
+        selectedInstaller = selected, sessionTarget = target, allowIncompatibleSessionTarget = allow,
+        sessionBridge = bridge))
+
+    @Test fun aNewTaskInstallerIsReachedThroughTheBridge() {
+        val d = confirm(RouteDecision.SessionTarget.NEW_TASK, bridge = true)
+        assertTrue(d.redirect)
+        assertTrue(d.bridge)
+        assertEquals("session(bridge)", d.reason)
+        // Ahead of the incompatible override, and for CONFIRM_PERMISSIONS too.
+        assertTrue(confirm(RouteDecision.SessionTarget.NEW_TASK, allow = true, bridge = true).bridge)
+        assertTrue(confirm(RouteDecision.SessionTarget.NEW_TASK, action = RouteDecision.ACTION_CONFIRM_PERMISSIONS, bridge = true).bridge)
+        // A result-preserving installer, a missing handler or unknown target never use it.
+        assertFalse(confirm(RouteDecision.SessionTarget.RESULT_PRESERVING, bridge = true).bridge)
+        assertFalse(confirm(RouteDecision.SessionTarget.NO_HANDLER, bridge = true).redirect)
+        assertFalse(confirm(null, bridge = true).bridge)
+        // Off: the previous decisions.
+        assertFalse(confirm(RouteDecision.SessionTarget.NEW_TASK).bridge)
+        assertEquals("session(new-task-allowed)", confirm(RouteDecision.SessionTarget.NEW_TASK, allow = true).reason)
+    }
+
+    @Test fun theBridgeAnswersOkOnlyForAnInstalledSession() {
+        assertEquals(-1, SessionBridge.resultCode(SessionBridge.Outcome.INSTALLED))
+        SessionBridge.Outcome.values().filter { it != SessionBridge.Outcome.INSTALLED }
+            .forEach { assertEquals(0, SessionBridge.resultCode(it)) }
+    }
 
     @Test fun sessionConfirmationsGoOnlyWhereTheCallersResultSurvives() {
         // Official InstallerX 26.09: CONFIRM_INSTALL lands on a singleInstance activity.

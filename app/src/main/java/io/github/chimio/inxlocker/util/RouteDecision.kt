@@ -49,6 +49,12 @@ object RouteDecision {
         val sessionTarget: SessionTarget? = null,
         /** The user's explicit choice to send session confirmations even to an incompatible target. */
         val allowIncompatibleSessionTarget: Boolean = false,
+        /**
+         * Send confirmations for a [SessionTarget.NEW_TASK] installer through InxLocker's own bridge
+         * activity, which stays in the caller's task, keeps its result and answers it from the session's
+         * outcome. Takes precedence over [allowIncompatibleSessionTarget].
+         */
+        val sessionBridge: Boolean = false,
     )
 
     /**
@@ -59,7 +65,13 @@ object RouteDecision {
      */
     enum class SessionTarget { RESULT_PRESERVING, NEW_TASK, NO_HANDLER }
 
-    data class Decision(val redirect: Boolean, val reason: String, val format: InstallableFormat.Format?)
+    data class Decision(
+        val redirect: Boolean,
+        val reason: String,
+        val format: InstallableFormat.Format?,
+        /** Redirect to the session bridge activity, which forwards to the selected installer. */
+        val bridge: Boolean = false,
+    )
 
     fun decide(i: Input): Decision {
         val format = InstallableFormat.classify(i.type, i.data)
@@ -92,6 +104,8 @@ object RouteDecision {
                 !i.interceptSessionInstall -> Decision(false, "session-interception-off", format)
                 i.sessionTarget == SessionTarget.NO_HANDLER ->
                     Decision(false, "selected-installer-no-session-handler", format)
+                i.sessionTarget == SessionTarget.NEW_TASK && i.sessionBridge ->
+                    Decision(true, "session(bridge)", format, bridge = true)
                 i.sessionTarget == SessionTarget.NEW_TASK && !i.allowIncompatibleSessionTarget ->
                     Decision(false, "selected-installer-session-new-task", format)
                 i.sessionTarget == SessionTarget.NEW_TASK -> Decision(true, "session(new-task-allowed)", format)

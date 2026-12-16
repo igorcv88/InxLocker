@@ -215,6 +215,10 @@ class MainActivity : ComponentActivity() {
         PrefsProvider.putBoolean(PrefsProvider.KEY_ALLOW_INCOMPATIBLE_SESSION_TARGET, enabled)
     }
 
+    private fun saveSessionBridge(enabled: Boolean) {
+        PrefsProvider.putBoolean(PrefsProvider.KEY_SESSION_BRIDGE, enabled)
+    }
+
     private fun saveStrictInstallerTarget(enabled: Boolean) {
         PrefsProvider.putBoolean(PrefsProvider.KEY_STRICT_INSTALLER_TARGET, enabled)
     }
@@ -240,6 +244,7 @@ class MainActivity : ComponentActivity() {
             fixPermissions
             bypassColorOsAdbIntercept
             allowIncompatibleSessionTarget
+            sessionBridge
         }
         setContent {
             InxLockerTheme {
@@ -261,7 +266,8 @@ class MainActivity : ComponentActivity() {
         val fixPermissions: Boolean,
         val bypassColorOsAdbIntercept: Boolean,
         val strictInstallerTarget: Boolean,
-        val allowIncompatibleSessionTarget: Boolean
+        val allowIncompatibleSessionTarget: Boolean,
+        val sessionBridge: Boolean
     )
 
     @Composable
@@ -297,6 +303,7 @@ class MainActivity : ComponentActivity() {
         var allowIncompatibleSessionTargetEnabled by remember {
             mutableStateOf(PrefsProvider.allowIncompatibleSessionTarget.value)
         }
+        var sessionBridgeEnabled by remember { mutableStateOf(PrefsProvider.sessionBridge.value) }
 
         LaunchedEffect(Unit) {
             snapshotFlow {
@@ -312,7 +319,8 @@ class MainActivity : ComponentActivity() {
                     fixPermissions = PrefsProvider.fixPermissions.value,
                     bypassColorOsAdbIntercept = PrefsProvider.bypassColorOsAdbIntercept.value,
                     strictInstallerTarget = PrefsProvider.strictInstallerTarget.value,
-                    allowIncompatibleSessionTarget = PrefsProvider.allowIncompatibleSessionTarget.value
+                    allowIncompatibleSessionTarget = PrefsProvider.allowIncompatibleSessionTarget.value,
+                    sessionBridge = PrefsProvider.sessionBridge.value
                 )
             }.collect { s ->
                 if (s.selectedPackage != selectedPackage) selectedPackage = s.selectedPackage
@@ -332,6 +340,7 @@ class MainActivity : ComponentActivity() {
                 if (s.strictInstallerTarget != strictInstallerTargetEnabled) strictInstallerTargetEnabled = s.strictInstallerTarget
                 if (s.allowIncompatibleSessionTarget != allowIncompatibleSessionTargetEnabled)
                     allowIncompatibleSessionTargetEnabled = s.allowIncompatibleSessionTarget
+                if (s.sessionBridge != sessionBridgeEnabled) sessionBridgeEnabled = s.sessionBridge
             }
         }
 
@@ -500,6 +509,26 @@ class MainActivity : ComponentActivity() {
                                 ),
                                 showDivider = interceptSessionInstallEnabled
                             )
+
+                            AnimatedVisibility(
+                                visible = interceptSessionInstallEnabled,
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
+                                SettingsSwitchRow(
+                                    item = SwitchItem(
+                                        icon = Icons.Default.CheckCircle,
+                                        title = stringResource(R.string.session_bridge_title),
+                                        subtitle = stringResource(R.string.session_bridge_desc),
+                                        isChecked = sessionBridgeEnabled,
+                                        onCheckedChange = { newState ->
+                                            sessionBridgeEnabled = newState
+                                            saveSessionBridge(newState)
+                                        }
+                                    ),
+                                    showDivider = true
+                                )
+                            }
 
                             AnimatedVisibility(
                                 visible = interceptSessionInstallEnabled,

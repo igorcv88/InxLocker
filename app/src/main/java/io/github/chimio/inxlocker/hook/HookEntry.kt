@@ -494,9 +494,9 @@ class HookEntry : XposedModule() {
         i(TAG, "$source: Processing intent ${intent?.let { ComponentResolver.describe(it) } ?: "null"}")
 
         intent?.let {
-            when (IntentAnalyzer.analyze(it)) {
+            when (val result = IntentAnalyzer.analyze(it)) {
                 is IntentAnalyzer.Result.ShouldRedirect -> {
-                    IntentRedirector.redirect(it, TAG)
+                    IntentRedirector.redirect(it, TAG, result.bridge)
                     onRedirect?.invoke()
                 }
 

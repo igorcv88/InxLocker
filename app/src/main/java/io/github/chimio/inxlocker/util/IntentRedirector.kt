@@ -47,10 +47,11 @@ object IntentRedirector {
     private const val ACTION_UNINSTALL_PACKAGE = Intent.ACTION_UNINSTALL_PACKAGE
     private const val ACTION_DELETE = Intent.ACTION_DELETE
 
-    fun redirect(intent: Intent, tag: String = TAG) {
+    fun redirect(intent: Intent, tag: String = TAG, bridge: Boolean = false) {
         try {
             val original = IntentSnapshot.capture(intent)
             applyRedirection(intent)
+            if (bridge) throughBridge(intent)
             logRedirection(original, intent, tag)
         } catch (e: Exception) {
             e(tag, "Redirect intent error: ${e.message}", e)
@@ -96,6 +97,20 @@ object IntentRedirector {
                 intent.`package` = null
             }
         }
+    }
+
+    /**
+     * The installer the intent now names (component or package) moves into the bridge's extras and
+     * the intent goes to SessionConfirmBridgeActivity. Flags stay the caller's (no NEW_TASK): the
+     * bridge opens in the caller's task and keeps its activity result (see RouteDecision.sessionBridge).
+     */
+    private fun throughBridge(intent: Intent) {
+        val target = intent.component
+        val targetPackage = target?.packageName ?: intent.`package` ?: return
+        intent.putExtra(SessionBridge.EXTRA_TARGET_PACKAGE, targetPackage)
+        if (target != null) intent.putExtra(SessionBridge.EXTRA_TARGET_CLASS, target.className)
+        intent.`package` = null
+        intent.component = ComponentName(SessionBridge.PACKAGE, SessionBridge.ACTIVITY)
     }
 
     private fun normalizeAction(intent: Intent) {
