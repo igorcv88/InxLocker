@@ -211,6 +211,14 @@ class MainActivity : ComponentActivity() {
         PrefsProvider.putBoolean(PrefsProvider.KEY_FIX_PERMISSIONS, enabled)
     }
 
+    private fun saveAllowIncompatibleSessionTarget(enabled: Boolean) {
+        PrefsProvider.putBoolean(PrefsProvider.KEY_ALLOW_INCOMPATIBLE_SESSION_TARGET, enabled)
+    }
+
+    private fun saveSessionBridge(enabled: Boolean) {
+        PrefsProvider.putBoolean(PrefsProvider.KEY_SESSION_BRIDGE, enabled)
+    }
+
     private fun saveStrictInstallerTarget(enabled: Boolean) {
         PrefsProvider.putBoolean(PrefsProvider.KEY_STRICT_INSTALLER_TARGET, enabled)
     }
@@ -235,6 +243,8 @@ class MainActivity : ComponentActivity() {
             interceptSessionInstall
             fixPermissions
             bypassColorOsAdbIntercept
+            allowIncompatibleSessionTarget
+            sessionBridge
         }
         setContent {
             InxLockerTheme {
@@ -255,7 +265,9 @@ class MainActivity : ComponentActivity() {
         val interceptSessionInstall: Boolean,
         val fixPermissions: Boolean,
         val bypassColorOsAdbIntercept: Boolean,
-        val strictInstallerTarget: Boolean
+        val strictInstallerTarget: Boolean,
+        val allowIncompatibleSessionTarget: Boolean,
+        val sessionBridge: Boolean
     )
 
     @Composable
@@ -288,6 +300,10 @@ class MainActivity : ComponentActivity() {
         var fixPermissionsEnabled by remember { mutableStateOf(PrefsProvider.fixPermissions.value) }
         var bypassColorOsAdbInterceptEnabled by remember { mutableStateOf(PrefsProvider.bypassColorOsAdbIntercept.value) }
         var strictInstallerTargetEnabled by remember { mutableStateOf(PrefsProvider.strictInstallerTarget.value) }
+        var allowIncompatibleSessionTargetEnabled by remember {
+            mutableStateOf(PrefsProvider.allowIncompatibleSessionTarget.value)
+        }
+        var sessionBridgeEnabled by remember { mutableStateOf(PrefsProvider.sessionBridge.value) }
 
         LaunchedEffect(Unit) {
             snapshotFlow {
@@ -302,7 +318,9 @@ class MainActivity : ComponentActivity() {
                     interceptSessionInstall = PrefsProvider.interceptSessionInstall.value,
                     fixPermissions = PrefsProvider.fixPermissions.value,
                     bypassColorOsAdbIntercept = PrefsProvider.bypassColorOsAdbIntercept.value,
-                    strictInstallerTarget = PrefsProvider.strictInstallerTarget.value
+                    strictInstallerTarget = PrefsProvider.strictInstallerTarget.value,
+                    allowIncompatibleSessionTarget = PrefsProvider.allowIncompatibleSessionTarget.value,
+                    sessionBridge = PrefsProvider.sessionBridge.value
                 )
             }.collect { s ->
                 if (s.selectedPackage != selectedPackage) selectedPackage = s.selectedPackage
@@ -320,6 +338,9 @@ class MainActivity : ComponentActivity() {
                 if (s.fixPermissions != fixPermissionsEnabled) fixPermissionsEnabled = s.fixPermissions
                 if (s.bypassColorOsAdbIntercept != bypassColorOsAdbInterceptEnabled) bypassColorOsAdbInterceptEnabled = s.bypassColorOsAdbIntercept
                 if (s.strictInstallerTarget != strictInstallerTargetEnabled) strictInstallerTargetEnabled = s.strictInstallerTarget
+                if (s.allowIncompatibleSessionTarget != allowIncompatibleSessionTargetEnabled)
+                    allowIncompatibleSessionTargetEnabled = s.allowIncompatibleSessionTarget
+                if (s.sessionBridge != sessionBridgeEnabled) sessionBridgeEnabled = s.sessionBridge
             }
         }
 
@@ -486,8 +507,48 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 ),
-                                showDivider = Build.VERSION.SDK_INT >= 34 && interceptSessionInstallEnabled
+                                showDivider = interceptSessionInstallEnabled
                             )
+
+                            AnimatedVisibility(
+                                visible = interceptSessionInstallEnabled,
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
+                                SettingsSwitchRow(
+                                    item = SwitchItem(
+                                        icon = Icons.Default.CheckCircle,
+                                        title = stringResource(R.string.session_bridge_title),
+                                        subtitle = stringResource(R.string.session_bridge_desc),
+                                        isChecked = sessionBridgeEnabled,
+                                        onCheckedChange = { newState ->
+                                            sessionBridgeEnabled = newState
+                                            saveSessionBridge(newState)
+                                        }
+                                    ),
+                                    showDivider = true
+                                )
+                            }
+
+                            AnimatedVisibility(
+                                visible = interceptSessionInstallEnabled,
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
+                                SettingsSwitchRow(
+                                    item = SwitchItem(
+                                        icon = Icons.Default.Warning,
+                                        title = stringResource(R.string.allow_incompatible_session_target_title),
+                                        subtitle = stringResource(R.string.allow_incompatible_session_target_desc),
+                                        isChecked = allowIncompatibleSessionTargetEnabled,
+                                        onCheckedChange = { newState ->
+                                            allowIncompatibleSessionTargetEnabled = newState
+                                            saveAllowIncompatibleSessionTarget(newState)
+                                        }
+                                    ),
+                                    showDivider = Build.VERSION.SDK_INT >= 34
+                                )
+                            }
 
                             AnimatedVisibility(
                                 visible = Build.VERSION.SDK_INT >= 34 && interceptSessionInstallEnabled,

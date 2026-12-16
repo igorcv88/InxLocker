@@ -58,4 +58,8 @@
     <string name="bypass_coloros_adb_intercept_desc">Bypass Oplus/ColorOS redirection of adb install to default installer</string>
     <string name="strict_installer_target_title">Strict installer target</string>
     <string name="strict_installer_target_desc">Redirect apps that explicitly open another installer (for example a second build of the same installer) to the selected one</string>
+    <string name="allow_incompatible_session_target_title">Send to incompatible installers</string>
+    <string name="allow_incompatible_session_target_desc">Off: session confirmations stay with the system installer when the selected one opens them in a new task (singleInstance), which makes apps such as Files by Google cancel the install</string>
+    <string name="session_bridge_title">Confirm through InxLocker</string>
+    <string name="session_bridge_desc">On: when the selected installer opens confirmations in a new task (singleInstance), InxLocker keeps the requesting app waiting for the result, opens the installer and answers when the session ends. Files by Google can then install through it</string>
 </resources>

@@ -24,6 +24,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Session confirmation bridge (util/SessionBridge): started by the redirector in place of an
+             installer that would open the confirmation in a new task; exported because the caller of
+             CONFIRM_INSTALL (the app that owns the session) launches it. -->
+        <activity
+            android:name=".ui.activity.SessionConfirmBridgeActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="standard"
+            android:noHistory="false"
+            android:theme="@style/Theme.InxLocker.SessionBridge" />
+
         <activity-alias
             android:name=".Home"
             android:exported="true"

@@ -57,4 +57,8 @@
     <string name="bypass_coloros_adb_intercept_desc">绕过 Oplus/ColorOS 将 adb install 重定向到默认安装器</string>
     <string name="strict_installer_target_title">严格安装器目标</string>
     <string name="strict_installer_target_desc">即使应用显式指定了其他安装器（例如同一安装器的另一个版本），也重定向到所选安装器</string>
+    <string name="allow_incompatible_session_target_title">发送到不兼容的安装器</string>
+    <string name="allow_incompatible_session_target_desc">关闭时：若所选安装器在新任务（singleInstance）中打开会话确认，确认将保留在系统安装器，否则 Files by Google 等应用会取消安装</string>
+    <string name="session_bridge_title">通过 InxLocker 确认</string>
+    <string name="session_bridge_desc">开启时：若所选安装器在新任务（singleInstance）中打开确认，InxLocker 会让请求应用继续等待结果，打开安装器，并在会话结束时回应。Files by Google 等应用即可通过它安装</string>
 </resources>

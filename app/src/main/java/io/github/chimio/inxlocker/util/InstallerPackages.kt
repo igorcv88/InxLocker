@@ -2,6 +2,7 @@
 
 package io.github.chimio.inxlocker.util
 
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -31,7 +32,57 @@ internal object InstallerPackages {
         return packageName in installers()
     }
 
-    fun invalidate() { readAt = 0L }
+    fun invalidate() { readAt = 0L; sessionTargets.clear() }
+
+    private val sessionTargets = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, RouteDecision.SessionTarget>>()
+
+    /**
+     * How the package's activities for this session action would be launched, from their declared
+     * launch modes (PackageManager only, no content provider). Null when PackageManager is unavailable.
+     *
+     * When [forcedClass] is set, IntentRedirector launches that component explicitly, so only its
+     * own launch mode matters and it needs no intent filter for the action.
+     */
+    fun sessionTarget(packageName: String?, action: String?, forcedClass: String? = null): RouteDecision.SessionTarget? {
+        if (packageName.isNullOrBlank() || action.isNullOrBlank()) return null
+        val key = "$packageName $action ${forcedClass.orEmpty()}"
+        val now = SystemClock.elapsedRealtime()
+        sessionTargets[key]?.let { (at, value) -> if (now - at < TTL_MS) return value }
+        val pm = ComponentResolver.obtainPackageManager() ?: return null
+        val infos = if (forcedClass.isNullOrBlank()) {
+            runCatching {
+                pm.queryIntentActivities(Intent(action).setPackage(packageName), PackageManager.MATCH_DEFAULT_ONLY)
+                    .mapNotNull { it.activityInfo }
+            }.onFailure { w(TAG, "session query failed: ${it.javaClass.simpleName}") }.getOrNull() ?: return null
+        } else {
+            try {
+                listOf(pm.getActivityInfo(ComponentName(packageName, forcedClass), 0))
+            } catch (_: PackageManager.NameNotFoundException) {
+                emptyList()
+            } catch (t: Throwable) {
+                w(TAG, "session component query failed: ${t.javaClass.simpleName}")
+                return null
+            }
+        }
+        val modes = infos.map { it.launchMode to it.documentLaunchMode }
+        val value = classifySession(modes)
+        sessionTargets[key] = now to value
+        i(
+            TAG,
+            "session target package=$packageName action=$action forced=${!forcedClass.isNullOrBlank()} " +
+                "activities=${modes.size} target=$value"
+        )
+        return value
+    }
+
+    /** launchMode/documentLaunchMode pairs of every activity that would receive the action. */
+    internal fun classifySession(modes: List<Pair<Int, Int>>): RouteDecision.SessionTarget {
+        if (modes.isEmpty()) return RouteDecision.SessionTarget.NO_HANDLER
+        // ActivityInfo.LAUNCH_SINGLE_TASK = 2, LAUNCH_SINGLE_INSTANCE = 3, LAUNCH_SINGLE_INSTANCE_PER_TASK = 4;
+        // DOCUMENT_LAUNCH_INTO_EXISTING = 1, DOCUMENT_LAUNCH_ALWAYS = 2.
+        val newTask = modes.any { (launch, document) -> launch in 2..4 || document == 1 || document == 2 }
+        return if (newTask) RouteDecision.SessionTarget.NEW_TASK else RouteDecision.SessionTarget.RESULT_PRESERVING
+    }
 
     private fun installers(): Set<String> {
         val now = SystemClock.elapsedRealtime()

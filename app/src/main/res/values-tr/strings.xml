@@ -72,4 +72,8 @@
     <string name="bypass_coloros_adb_intercept_desc">Oplus/ColorOS\'un adb install işlemlerini varsayılan yükleyiciye yönlendirmesini atla</string>
     <string name="strict_installer_target_title">Katı yükleyici hedefi</string>
     <string name="strict_installer_target_desc">Başka bir yükleyiciyi açıkça çağıran uygulamaları seçili yükleyiciye yönlendir</string>
+    <string name="allow_incompatible_session_target_title">Uyumsuz yükleyicilere gönder</string>
+    <string name="allow_incompatible_session_target_desc">Kapalı: seçilen yükleyici onayı yeni bir görevde (singleInstance) açıyorsa oturum onayları sistem yükleyicisinde kalır; aksi halde Files by Google gibi uygulamalar yüklemeyi iptal eder</string>
+    <string name="session_bridge_title">InxLocker üzerinden onayla</string>
+    <string name="session_bridge_desc">Açık: seçilen yükleyici onayları yeni bir görevde (singleInstance) açıyorsa InxLocker, isteyen uygulamayı sonucu beklerken tutar, yükleyiciyi açar ve oturum bitince yanıt verir. Files by Google gibi uygulamalar böylece onunla yükleyebilir</string>
 </resources>
