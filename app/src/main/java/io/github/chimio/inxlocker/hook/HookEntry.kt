@@ -7,6 +7,7 @@ import io.github.chimio.inxlocker.util.ComponentResolver
 import io.github.chimio.inxlocker.util.IntentAnalyzer
 import io.github.chimio.inxlocker.util.IntentRedirector
 import io.github.chimio.inxlocker.util.PrefsProvider
+import io.github.chimio.inxlocker.util.SessionBridge
 import io.github.chimio.inxlocker.util.e
 import io.github.chimio.inxlocker.util.i
 import io.github.chimio.inxlocker.util.initXposed
@@ -47,6 +48,7 @@ class HookEntry : XposedModule() {
     override fun onSystemServerStarting(param: SystemServerStartingParam) {
         systemServerClassLoader = param.classLoader
         hookActivityStarterExecute(param.classLoader)
+        hookBridgeForwardIdentity(param.classLoader)
         hookPackageInstallerSession(param.classLoader)
         hookColorOsAdbIntercept(param.classLoader)
     }
@@ -253,6 +255,73 @@ class HookEntry : XposedModule() {
             }
         }
         return map
+    }
+
+    /**
+     * The bridge launches the installer from InxLocker's process, so the installer's
+     * launchedFromUid would be InxLocker, not the app that owns the session; an installer that checks
+     * ownership (InstallerX: caller uid must equal the session's installerUid) then rejects the
+     * confirmation. For the bridge's own forward only, start it as the app that launched the bridge,
+     * exactly as ActivityTaskManagerService.startActivityAsCaller does (caller cleared, calling
+     * uid/package/feature from the source record). executeRequest runs under the global WM lock, so
+     * the source record is read safely; nothing here queries a provider or another service.
+     */
+    private fun hookBridgeForwardIdentity(cl: ClassLoader) {
+        if (Build.VERSION.SDK_INT < 30) return
+        val starter = runCatching { cl.loadClass("com.android.server.wm.ActivityStarter") }.getOrNull() ?: return
+        val record = runCatching { cl.loadClass("com.android.server.wm.ActivityRecord") }.getOrNull() ?: return
+        val method = starter.declaredMethods.firstOrNull { it.name == "executeRequest" && it.parameterTypes.size == 1 } ?: return
+        val forToken = runCatching {
+            record.getDeclaredMethod("forTokenLocked", android.os.IBinder::class.java).apply { isAccessible = true }
+        }.getOrNull() ?: return
+        runCatching {
+            hook(method).tryId("bridge_forward_identity").intercept { chain ->
+                try {
+                    val request = chain.args[0]
+                    if (request != null) asOriginalCaller(request, forToken)
+                } catch (t: Throwable) {
+                    e(TAG, "bridge identity: ${t.javaClass.simpleName}: ${t.message}", t)
+                }
+                chain.proceed()
+            }
+        }
+    }
+
+    private fun asOriginalCaller(request: Any, forToken: java.lang.reflect.Method) {
+        val rc = request.javaClass
+        val intent = findField(rc, "intent")?.get(request) as? Intent ?: return
+        val forwarded = runCatching { intent.getBooleanExtra(SessionBridge.EXTRA_FORWARDED, false) }.getOrDefault(false)
+        if (!forwarded) return
+        val token = findField(rc, "resultTo")?.get(request) as? android.os.IBinder ?: return
+        val source = forToken.invoke(null, token) ?: return
+        val sc = source.javaClass
+        val info = findField(sc, "info")?.get(source) as? android.content.pm.ActivityInfo
+        val app = findField(sc, "app")?.get(source)
+        val processUid = app?.let { a -> findField(a.javaClass, "mUid")?.getInt(a) } ?: -1
+        val fromUid = findField(sc, "launchedFromUid")?.getInt(source) ?: -1
+        val fromPackage = findField(sc, "launchedFromPackage")?.get(source) as? String
+        val fromFeature = findField(sc, "launchedFromFeatureId")?.get(source) as? String
+        val ok = SessionBridge.launchAsOriginalCaller(
+            action = intent.action,
+            forwarded = true,
+            explicit = intent.component != null,
+            sourcePackage = info?.packageName,
+            sourceClass = info?.name,
+            sourceProcessUid = processUid,
+            sourceLaunchedFromUid = fromUid,
+            sourceLaunchedFromPackage = fromPackage,
+        )
+        if (!ok) {
+            i(TAG, "bridge identity kept: source=${info?.packageName}/${info?.name} fromUid=$fromUid")
+            return
+        }
+        val callingUid = findField(rc, "callingUid") ?: return
+        val callingPackage = findField(rc, "callingPackage") ?: return
+        findField(rc, "caller")?.set(request, null) ?: return
+        callingUid.setInt(request, fromUid)
+        callingPackage.set(request, fromPackage)
+        findField(rc, "callingFeatureId")?.set(request, fromFeature)
+        i(TAG, "bridge identity: launch as uid=$fromUid package=$fromPackage")
     }
 
     private fun hookActivityStarterExecute(cl: ClassLoader) {

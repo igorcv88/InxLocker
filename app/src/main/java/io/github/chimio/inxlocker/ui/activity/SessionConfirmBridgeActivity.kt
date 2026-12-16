@@ -31,7 +31,7 @@ class SessionConfirmBridgeActivity : Activity() {
         const val TAG = "SessionBridge"
         const val STATE_LAUNCHED = "launched"
         const val STATE_DEADLINE = "deadline"
-        val ACTIONS = setOf("android.content.pm.action.CONFIRM_INSTALL", "android.content.pm.action.CONFIRM_PERMISSIONS")
+        val ACTIONS = SessionBridge.ACTIONS
     }
 
     private val handler = Handler(Looper.getMainLooper())
