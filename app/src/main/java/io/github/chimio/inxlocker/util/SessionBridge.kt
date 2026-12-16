@@ -9,6 +9,8 @@ object SessionBridge {
     const val ACTIVITY = "io.github.chimio.inxlocker.ui.activity.SessionConfirmBridgeActivity"
     const val EXTRA_TARGET_PACKAGE = "io.github.chimio.inxlocker.extra.BRIDGE_TARGET_PACKAGE"
     const val EXTRA_TARGET_CLASS = "io.github.chimio.inxlocker.extra.BRIDGE_TARGET_CLASS"
+    /** Set on the bridge's own launch of the installer: the router must leave that intent alone. */
+    const val EXTRA_FORWARDED = "io.github.chimio.inxlocker.extra.BRIDGE_FORWARDED"
 
     /** Longest wait for the session's outcome; the caller then gets RESULT_CANCELED. */
     const val TIMEOUT_MS = 10 * 60 * 1000L

@@ -59,7 +59,9 @@ class SessionConfirmBridgeActivity : Activity() {
         val source = intent
         sessionId = source.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         val targetPackage = source.getStringExtra(SessionBridge.EXTRA_TARGET_PACKAGE)
-        if (source.action !in ACTIONS || sessionId < 0 || targetPackage.isNullOrBlank()) {
+        // Only a launch for a result has a caller to answer; anything else (a stray or repeated
+        // launch) closes at once instead of sitting over the screen.
+        if (source.action !in ACTIONS || sessionId < 0 || targetPackage.isNullOrBlank() || callingActivity == null) {
             complete(Outcome.INVALID)
             return
         }
@@ -78,31 +80,41 @@ class SessionConfirmBridgeActivity : Activity() {
     }
 
     private fun forward(source: Intent, targetPackage: String) {
+        val caller = callingActivity?.packageName
+        val targetClass = source.getStringExtra(SessionBridge.EXTRA_TARGET_CLASS)
+            ?.takeIf { it.isNotBlank() } ?: resolveClass(source.action, targetPackage)
+        if (targetClass == null) {
+            w(TAG, "bridge session=$sessionId no confirmation activity in $targetPackage")
+            complete(Outcome.LAUNCH_FAILED)
+            return
+        }
         val forward = Intent(source).apply {
             removeExtra(SessionBridge.EXTRA_TARGET_PACKAGE)
             removeExtra(SessionBridge.EXTRA_TARGET_CLASS)
-            val targetClass = source.getStringExtra(SessionBridge.EXTRA_TARGET_CLASS)
-            if (targetClass.isNullOrBlank()) {
-                component = null
-                `package` = targetPackage
-            } else {
-                component = ComponentName(targetPackage, targetClass)
-                `package` = null
-            }
+            // Explicit, and marked: the router leaves it alone (no bridge-to-bridge loop).
+            component = ComponentName(targetPackage, targetClass)
+            `package` = null
+            putExtra(SessionBridge.EXTRA_FORWARDED, true)
             // The installer opens in its own task; the caller's result stays with this activity.
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
             // Activity.getReferrer() in the installer names the app that asked, not InxLocker.
-            callingActivity?.packageName?.let { putExtra(Intent.EXTRA_REFERRER, Uri.parse("android-app://$it")) }
+            caller?.let { putExtra(Intent.EXTRA_REFERRER, Uri.parse("android-app://$it")) }
         }
         try {
             startActivity(forward)
             launched = true
-            i(TAG, "bridge session=$sessionId forwarded to=$targetPackage caller=${callingActivity?.packageName ?: "unknown"}")
+            i(TAG, "bridge session=$sessionId forwarded to=$targetPackage/$targetClass caller=${caller ?: "unknown"}")
         } catch (t: Throwable) {
             w(TAG, "bridge session=$sessionId forward failed: ${t.javaClass.simpleName}")
             complete(Outcome.LAUNCH_FAILED)
         }
     }
+
+    /** The installer's activity for the confirmation action (the first match, as the resolver would). */
+    private fun resolveClass(action: String?, targetPackage: String): String? = runCatching {
+        packageManager.queryIntentActivities(Intent(action).setPackage(targetPackage), 0)
+            .firstOrNull()?.activityInfo?.name
+    }.getOrNull()
 
     override fun onResume() {
         super.onResume()

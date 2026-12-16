@@ -50,6 +50,8 @@ object IntentAnalyzer {
                 allowIncompatibleSessionTarget =
                     PrefsProvider.getBoolean(PrefsProvider.KEY_ALLOW_INCOMPATIBLE_SESSION_TARGET, false),
                 sessionBridge = PrefsProvider.getBoolean(PrefsProvider.KEY_SESSION_BRIDGE, true),
+                bridgeForwarded = runCatching { intent.getBooleanExtra(SessionBridge.EXTRA_FORWARDED, false) }
+                    .getOrDefault(false),
             )
         )
         // One line per intent, metadata only: no file name, path, query or extras.

@@ -55,6 +55,8 @@ object RouteDecision {
          * outcome. Takes precedence over [allowIncompatibleSessionTarget].
          */
         val sessionBridge: Boolean = false,
+        /** The bridge's own forward to the installer ([SessionBridge.EXTRA_FORWARDED]). */
+        val bridgeForwarded: Boolean = false,
     )
 
     /**
@@ -76,6 +78,8 @@ object RouteDecision {
     fun decide(i: Input): Decision {
         val format = InstallableFormat.classify(i.type, i.data)
         if (i.action !in handledActions) return Decision(false, "action-not-handled", format)
+        // Routing it again would send the bridge to itself (each copy forwarding to the next).
+        if (i.bridgeForwarded) return Decision(false, "bridge-forward", format)
         if (format == null && i.action !in installActions) return Decision(false, "not-installable", null)
         if (i.componentPackage != null) {
             val allowed = when {

@@ -151,6 +151,14 @@ class RouteDecisionTest {
         assertEquals("session(new-task-allowed)", confirm(RouteDecision.SessionTarget.NEW_TASK, allow = true).reason)
     }
 
+    @Test fun theBridgesOwnForwardIsNeverRoutedAgain() {
+        val d = RouteDecision.decide(Input(RouteDecision.ACTION_CONFIRM_INSTALL, null, null, null,
+            interceptSessionInstall = true, selectedInstaller = selected,
+            sessionTarget = RouteDecision.SessionTarget.NEW_TASK, sessionBridge = true, bridgeForwarded = true))
+        assertFalse(d.redirect)
+        assertEquals("bridge-forward", d.reason)
+    }
+
     @Test fun theBridgeAnswersOkOnlyForAnInstalledSession() {
         assertEquals(-1, SessionBridge.resultCode(SessionBridge.Outcome.INSTALLED))
         SessionBridge.Outcome.values().filter { it != SessionBridge.Outcome.INSTALLED }
